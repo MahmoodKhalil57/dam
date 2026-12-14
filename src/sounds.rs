@@ -36,6 +36,9 @@ fn arpeggio(v: &mut Voice, notes: &[f32], gap: f32, d: f32, w: bba_synth::Wave, 
 
 pub const SOUNDS: &[Sound] = &[
     Sound::new("chomp", chomp).range(3.0, 20.0),
+    // a dam column under strain: wood groaning; and its top giving way: twigs snapping one after another
+    Sound::new("creak", |v| { v.sweep(150.0, 92.0, 0.4, Saw, 0.022); v.noise(0.32, 0.05, 520.0, Band, 4.0); }).range(4.0, 35.0).cooldown(0.3),
+    Sound::new("crack", |v| { v.noise(0.04, 0.3, 3200.0, Band, 1.2); v.later(45.0, |v| v.noise(0.05, 0.24, 2400.0, Band, 1.2)); v.later(100.0, |v| v.noise(0.06, 0.18, 1700.0, Band, 1.0)); v.sweep(120.0, 60.0, 0.2, Sine, 0.12); }).range(5.0, 50.0),
     Sound::new("thud", |v| { v.sweep(82.0, 36.0, 0.5, Sine, 0.42); v.noise(0.32, 0.26, 380.0, Low, 1.0); v.later(30.0, |v| v.noise(0.18, 0.08, 1400.0, Band, 0.8)); }).range(5.0, 60.0),
     Sound::new("slap", |v| { v.noise(0.09, 0.32, 2400.0, Band, 0.7); v.sweep(210.0, 85.0, 0.08, Sine, 0.22); v.later(20.0, |v| v.noise(0.05, 0.1, 5200.0, High, 1.0)); }).range(3.0, 25.0),
     Sound::new("hit", |v| { v.sweep(170.0, 55.0, 0.1, Sine, 0.26); v.noise(0.045, 0.2, 3800.0, High, 1.0); }).range(3.0, 30.0),

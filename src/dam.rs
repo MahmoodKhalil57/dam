@@ -4,7 +4,12 @@
 //! - Bare twigs leak (a twiggy column holds back less water than its height); about one mud per twig seals it.
 //! - Silt: where water seeps through loose twigs, the river slowly packs it with mud. The column seals itself
 //!   but settles a little lower (twig height turns into less mud height).
-//! - Erosion: mud with too few twigs to hold it washes away.
+//! - Structure: mud locks twigs in place and twigs reinforce mud. Material neither holds sits loose on top, and
+//!   loose layers carry load: water pressure on loose twigs (growing with the square of the depth, like any dam) and
+//!   their own toppling weight once stacked high; the own weight of unreinforced mud, which can stand only so tall
+//!   (less when soaked). While the load beats what holds the layer, strain builds (faster the bigger the overload)
+//!   and the column creaks; at the limit the top layer gives way and falls off the back of the dam as real twig
+//!   bundles or mud clumps. A broken column keeps its cracks, so it fails sooner the next time.
 //! - River twigs snag on the dam where the current drops them (mostly mid-river), a few per minute.
 use bba_web::*;
 use crate::data::*;
@@ -28,6 +33,23 @@ pub const POND_MAX: f32 = 0.35;
 pub const COL_W: f32 = DAM_HALF * 2.0 / NCOL as f32;
 /// quality of twigs the river brings (chewed logs give 1 to 3)
 pub const RIVER_Q: f32 = 0.7;
+/// twig bundles one mud clump locks in place
+pub const BIND: f32 = 1.0;
+/// mud clumps one twig bundle reinforces, and the thin cap of mud any column carries without twigs
+pub const HOLD: f32 = 1.4;
+pub const MUD_CAP: f32 = 1.0;
+/// how fast strain builds per unit of overload, per second; how fast it eases back when the load drops
+pub const STRAIN_RATE: f32 = 0.25;
+pub const STRAIN_EASE: f32 = 0.1;
+/// strain a column keeps after its top layer breaks (the cracks stay)
+pub const CRACKED: f32 = 0.3;
+
+/// what a column is made of, where it matters which
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece { Twigs, Mud }
+/// the top layer of a column gave way: `n` pieces of it fall behind the dam (`q`: the twigs' quality)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fall { pub col: usize, pub piece: Piece, pub n: u32, pub q: f32 }
 
 #[derive(Clone, Copy, Default, Debug, serde::Serialize, serde::Deserialize, PartialEq, Reflect)]
 pub struct Col { pub twigs: f32, pub mud: f32, /// sum of the twigs' quality
@@ -39,6 +61,33 @@ impl Col {
     /// the water level this column holds back (y)
     pub fn hold(&self) -> f32 { BED + self.height() * (1.0 - 0.45 * self.leak()) }
     pub fn quality(&self) -> f32 { if self.twigs > 0.01 { self.q / self.twigs } else { 1.0 } }
+    /// twig bundles no mud holds in place: a loose layer on top
+    pub fn loose_twigs(&self) -> f32 { (self.twigs - self.mud * BIND).max(0.0) }
+    /// mud no twigs reinforce: a soft cap on top
+    pub fn loose_mud(&self) -> f32 { (self.mud - self.twigs * HOLD - MUD_CAP).max(0.0) }
+    /// load on the loose twig layer over what holds it (above 1 it is being pushed apart), with the pond at `water`
+    pub fn twig_stress(&self, water: f32) -> f32 {
+        let loose = self.loose_twigs();
+        if loose < 0.05 { return 0.0; }
+        let lh = loose * TWIG_H;
+        let base = BED + self.height() - lh;
+        // water pushes on the part of the layer it covers: force grows with the square of that depth
+        let d = (water - base).clamp(0.0, lh);
+        let push = 3.0 * d * d;
+        // a loose stack taller than about two bundles leans and topples under its own weight
+        let topple = 3.0 * (lh - 0.6).max(0.0).powi(2);
+        // what holds it: the layer's weight on the column (friction) and how well the twigs interlock
+        let hold = 0.4 + loose * 0.25 * (0.6 + 0.4 * self.quality().min(2.5));
+        (push + topple) / hold
+    }
+    /// unreinforced mud's height over the most it can stand (soaked mud stands lower), with the pond at `water`
+    pub fn mud_stress(&self, water: f32) -> f32 {
+        let loose = self.loose_mud();
+        if loose < 0.05 { return 0.0; }
+        let h = loose * MUD_H;
+        let soaked = water > BED + self.height() - h - 0.05;
+        h / if soaked { 0.35 } else { 0.6 }
+    }
     fn take(&mut self, twigs: f32, mud: f32) -> f32 {
         let t = twigs.min(self.twigs); let m = mud.min(self.mud);
         if self.twigs > 0.0 { self.q -= self.q * t / self.twigs; }
@@ -59,11 +108,13 @@ pub struct Dam {
     pub snag: f32,
     /// a saved dam to rebuild on the next level load (columns, decor)
     #[reflect(ignore)] pub pending: Option<(Vec<Col>, Vec<(String, f32, u32)>)>,
+    /// structural strain per column: [loose twigs, loose mud]; a layer breaks at 1
+    pub strain: [[f32; 2]; NCOL],
     ents: [Option<Entity>; NCOL], keys: [(i32, i32); NCOL], sim_t: f32, spill_t: f32,
 }
 impl Default for Dam {
     fn default() -> Self {
-        Dam { cols: [Col::default(); NCOL], decor: vec![], dirty: true, best: [0.0; 5], wedged: 0, snag: 2.0, pending: None,
+        Dam { cols: [Col::default(); NCOL], decor: vec![], dirty: true, best: [0.0; 5], wedged: 0, snag: 2.0, pending: None, strain: [[0.0; 2]; NCOL],
             ents: [None; NCOL], keys: [(-1, -1); NCOL], sim_t: 0.0, spill_t: 0.0 }
     }
 }
@@ -101,6 +152,31 @@ impl Dam {
         c.twigs += twigs; c.q += twigs * q; c.mud += mud;
         self.dirty = true;
         true
+    }
+    /// `dt` seconds of load on every column with the pond at `water`: strain builds where a loose layer is overloaded
+    /// and eases where it isn't; a layer that reaches the limit breaks off its top. Returns what fell, and the
+    /// columns close to breaking (they creak).
+    pub fn settle(&mut self, water: f32, dt: f32) -> (Vec<Fall>, Vec<(usize, Piece)>) {
+        let (mut falls, mut creaks) = (vec![], vec![]);
+        for (i, c) in self.cols.iter_mut().enumerate() {
+            for (k, piece) in [Piece::Twigs, Piece::Mud].into_iter().enumerate() {
+                let load = match piece { Piece::Twigs => c.twig_stress(water), Piece::Mud => c.mud_stress(water) };
+                let s = &mut self.strain[i][k];
+                *s = if load > 1.0 { *s + STRAIN_RATE * (load - 1.0) * dt } else { (*s - STRAIN_EASE * dt).max(0.0) };
+                if *s < 1.0 { if *s > 0.55 && load > 1.0 { creaks.push((i, piece)); } continue; }
+                // the top layer gives way: more of it when more of it is loose
+                let loose = match piece { Piece::Twigs => c.loose_twigs(), Piece::Mud => c.loose_mud() };
+                let have = match piece { Piece::Twigs => c.twigs, Piece::Mud => c.mud };
+                let n = ((loose * 0.35).round() as u32).clamp(1, 3).min(have.floor() as u32);
+                *s = CRACKED;
+                if n == 0 { continue; }
+                let q = c.quality();
+                match piece { Piece::Twigs => c.take(n as f32, 0.0), Piece::Mud => c.take(0.0, n as f32) };
+                falls.push(Fall { col: i, piece, n, q });
+            }
+        }
+        if !falls.is_empty() { self.dirty = true; }
+        (falls, creaks)
     }
     pub fn add_decor(&mut self, name: String, rating: f32, color: u32) { self.decor.push(Decor { name, rating, color, ent: None }); self.dirty = true; }
     /// claws and blasts tear material out of the column at x (and a little from its neighbours);
@@ -176,8 +252,8 @@ fn reset_on_load(mut ev: MessageReader<LoadLevel>, mut dam: ResMut<Dam>) {
     dam.dirty = true;
 }
 
-/// silt, erosion, the river's snag allowance, and water spilling through the lowest gap
-fn dam_sim(time: Res<Time>, mut dam: ResMut<Dam>, geo: Res<Geo>) {
+/// silt, the structure (overloaded tops break off), the river's snag allowance, and water spilling through the lowest gap
+fn dam_sim(time: Res<Time>, mut dam: ResMut<Dam>, geo: Res<Geo>, mut told: Local<[bool; 2]>, mut creak_t: Local<[f32; NCOL]>) {
     let dt = time.delta_secs().min(0.1);
     dam.snag = (dam.snag + dt / 12.0).min(3.0);
     dam.sim_t += dt;
@@ -192,11 +268,17 @@ fn dam_sim(time: Res<Time>, mut dam: ResMut<Dam>, geo: Res<Geo>) {
                 let x = 0.035 * leak * st;
                 c.take(x, 0.0); c.mud += x * 0.85; changed = true;
             }
-            // mud with nothing to hold it washes downstream
-            let excess = c.mud - (c.twigs * 1.6 + 1.0);
-            if excess > 0.0 { c.mud -= (0.05 * (1.0 + excess * 0.2) * st).min(excess); changed = true; }
         }
         if changed { dam.dirty = true; }
+        let (falls, creaks) = dam.settle(wet, st);
+        for f in falls { fall_off(&dam, f, wet, &mut told); }
+        for (i, piece) in creaks {
+            if creak_t[i] > geo.time { continue; }
+            creak_t[i] = geo.time + rand(0.8, 1.6);
+            let top = Vec3::new(Dam::col_x(i) + rand(-0.3, 0.3) * COL_W, BED + dam.cols[i].height(), rand(-0.3, 0.3));
+            sfx_at("creak", top, 0.0, "");
+            bba_juice::puff(top, if piece == Piece::Twigs { 0x9a7a50 } else { 0x5a4030 }, 3, 1.0, 0.1);
+        }
     }
     // the spill: water pours over (or through) the column that limits the pond
     dam.spill_t -= dt;
@@ -205,6 +287,33 @@ fn dam_sim(time: Res<Time>, mut dam: ResMut<Dam>, geo: Res<Geo>) {
         dam.spill_t = 0.14;
         let p = Vec3::new(Dam::col_x(lo) + rand(-COL_W * 0.4, COL_W * 0.4), geo.water_up, 0.75);
         bba_juice::puff(p, 0xe4f6ff, 2, 1.6, 0.14);
+    }
+}
+
+/// a broken top layer: real twig bundles or mud clumps tumbling off the back of the column (the water shoves loose
+/// twigs over the top; unreinforced mud slumps down the back face), with the crack and the splash
+fn fall_off(dam: &Dam, f: Fall, water: f32, told: &mut [bool; 2]) {
+    let c = dam.cols[f.col];
+    let top = BED + c.height();
+    let over = (water - top + 0.3).clamp(0.0, 1.2);
+    for k in 0..f.n {
+        let at = Vec3::new(Dam::col_x(f.col) + rand(-0.35, 0.35) * COL_W, top + 0.25 + k as f32 * 0.25, rand(0.3, 0.5));
+        let (key, vel, opts) = match f.piece {
+            Piece::Twigs => ("twigs", Vec3::new(rand(-0.6, 0.6), rand(0.8, 1.6), 2.0 + over * 2.5 + rand(0.0, 1.0)), crate::things::SpawnOpts { rating: f.q, ..default() }),
+            Piece::Mud => ("clump", Vec3::new(rand(-0.3, 0.3), rand(0.2, 0.6), rand(0.8, 1.6)), default()),
+        };
+        crate::things::queue_spawn(key, at, crate::things::SpawnOpts { vel, yaw: Some(rand(0.0, std::f32::consts::TAU)), ..opts });
+    }
+    let at = Vec3::new(Dam::col_x(f.col), top, 0.4);
+    match f.piece {
+        Piece::Twigs => { sfx_at("crack", at, 0.0, ""); bba_juice::burst(at, 0x9a7a50, 10, 3.0, 0.1); }
+        Piece::Mud => { sfx_at("thud", at, 0.0, ""); bba_juice::burst(at, 0x5a4030, 12, 2.0, 0.12); }
+    }
+    let k = if f.piece == Piece::Twigs { 0 } else { 1 };
+    if !told[k] {
+        told[k] = true;
+        toast(if f.piece == Piece::Twigs { "loose twigs on top of the dam gave way. <b>mud locks twigs in place</b>: about one clump per bundle." }
+            else { "the mud on top slumped off. <b>mud needs twigs inside it</b> to stand tall." }, false, 5000);
     }
 }
 
@@ -282,5 +391,76 @@ fn dam_sync(mut dam: ResMut<Dam>, mut geo: ResMut<Geo>, mut cmd: Commands, mut k
     if silent { geo.water_up = geo.water_up_target; }
     if !silent && !was_catching && geo.catching() {
         toast("the pond rises over the old river line. <b>floating things now get stuck against your dam</b>, and fish move into your pond.", false, 6000);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn col(twigs: f32, mud: f32) -> Col { Col { twigs, mud, q: twigs * RIVER_Q } }
+    fn dam_with(c: Col) -> Dam { let mut d = Dam::default(); d.starter(); d.cols[5] = c; d }
+    /// the pond far below every column, and up to the top of column 5
+    const DRY: f32 = BED - 1.0;
+    fn wet(d: &Dam) -> f32 { BED + d.cols[5].height() }
+    /// seconds until something falls (half-second steps, like the game), and what
+    fn first_fall(d: &mut Dam, water: f32) -> Option<(f32, Fall)> {
+        (1..=1200).find_map(|k| d.settle(water, 0.5).0.first().map(|f| (k as f32 * 0.5, *f)))
+    }
+
+    #[test]
+    fn balanced_columns_stand_wet_or_dry() {
+        for c in [col(1.5, 1.5), col(6.0, 6.0), col(4.0, 6.0)] {
+            let mut d = dam_with(c);
+            let w = wet(&d);
+            assert_eq!(first_fall(&mut d, w), None, "{c:?} stands in water");
+            assert_eq!(d.cols[5], c, "and keeps all its material");
+        }
+    }
+
+    #[test]
+    fn a_tall_bare_twig_stack_topples_its_top() {
+        let mut d = dam_with(col(8.0, 0.0));
+        let (t, f) = first_fall(&mut d, DRY).expect("eight loose bundles don't stand");
+        assert!(t < 30.0 && f.piece == Piece::Twigs && f.n >= 1, "{t} s: {f:?}");
+        assert!((d.cols[5].twigs - (8.0 - f.n as f32)).abs() < 1e-4, "the fallen bundles left the column");
+        assert!((d.strain[5][0] - CRACKED).abs() < 0.1, "the cracks stay: {}", d.strain[5][0]);
+    }
+
+    #[test]
+    fn water_pushes_off_loose_twigs_that_stand_dry() {
+        let c = col(3.5, 1.5);
+        assert_eq!(first_fall(&mut dam_with(c), DRY), None, "two loose bundles stand on a dry dam");
+        let mut d = dam_with(c);
+        let w = wet(&d);
+        let (_, f) = first_fall(&mut d, w).expect("the pond pushes them off");
+        assert_eq!(f.piece, Piece::Twigs);
+    }
+
+    #[test]
+    fn a_bigger_overload_breaks_sooner() {
+        let t6 = first_fall(&mut dam_with(col(6.0, 0.0)), DRY).expect("six bare bundles fall").0;
+        let t9 = first_fall(&mut dam_with(col(9.0, 0.0)), DRY).expect("nine bare bundles fall").0;
+        assert!(t9 < t6, "nine loose bundles break before six: {t9} s vs {t6} s");
+    }
+
+    #[test]
+    fn soaked_mud_slumps_sooner_than_dry() {
+        let c = col(0.0, 4.0);
+        let dry = first_fall(&mut dam_with(c), DRY).expect("a tall plain mud cap slumps").0;
+        let mut d = dam_with(c);
+        let w = wet(&d);
+        let (soaked, f) = first_fall(&mut d, w).expect("soaked too");
+        assert!(soaked < dry && f.piece == Piece::Mud, "soaked {soaked} s vs dry {dry} s");
+    }
+
+    #[test]
+    fn strain_eases_once_the_column_is_fixed() {
+        let mut d = dam_with(col(6.0, 0.0));
+        for _ in 0..3 { assert!(d.settle(DRY, 0.5).0.is_empty()); }
+        assert!(d.strain[5][0] > 0.0, "the loose stack is straining");
+        d.cols[5].mud = 8.0;
+        for _ in 0..60 { assert!(d.settle(DRY, 0.5).0.is_empty(), "mud locked the twigs in: nothing falls"); }
+        assert_eq!(d.strain[5][0], 0.0, "and the strain is gone");
     }
 }

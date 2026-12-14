@@ -134,17 +134,32 @@ fn the_pond_follows_the_lowest_column() {
 }
 
 #[test]
-fn loose_twigs_silt_up_and_bare_mud_erodes() {
+fn loose_twigs_silt_up() {
     let mut s = play();
-    let col = |s: &mut Sim, i: usize| s.res::<dam::dam::Dam>().cols[i];
     s.command("damall", "4 4");
-    s.command("damcol", "5 5 0");
+    s.command("damcol", "5 3 0");
     s.secs(12.0);
-    let c = col(&mut s, 5);
-    assert!(c.mud > 0.2 && c.twigs < 5.0, "silt: loose twigs pack into mud: {c:?}");
-    s.command("damcol", "7 0 8");
+    let c = s.res::<dam::dam::Dam>().cols[5];
+    assert!(c.mud > 0.2 && c.twigs < 3.0, "silt: water seeping through loose twigs packs them into mud: {c:?}");
+}
+
+#[test]
+fn overloaded_tops_break_off_and_fall_behind_the_dam() {
+    let mut s = play();
+    let behind = |s: &mut Sim, key: &str, x: f32| things(s).into_iter().filter(|t| t.key == key && !t.held).map(|t| pos(s, t.e)).filter(|p| p.z > 0.2 && (p.x - x).abs() < 3.0).count();
+    let (x6, x8) = (dam::dam::Dam::col_x(6), dam::dam::Dam::col_x(8));
+    let (t0, c0) = (behind(&mut s, "twigs", x6), behind(&mut s, "clump", x8));
+    // eight bare twig bundles: the loose top topples; nine mud clumps and no twigs: the soft top slumps
+    s.command("damcol", "6 8 0");
+    s.command("damcol", "8 0 9");
+    s.secs(8.0);
+    let (d6, d8) = (s.res::<dam::dam::Dam>().cols[6], s.res::<dam::dam::Dam>().cols[8]);
+    assert!(d6.twigs < 8.0 && behind(&mut s, "twigs", x6) > t0, "twig bundles broke off column 6 and lie behind it: {d6:?}");
+    assert!(d8.mud < 9.0 && behind(&mut s, "clump", x8) > c0, "mud slumped off column 8 behind it: {d8:?}");
+    // what fell off stays off (nobody touched it): the columns don't refill by themselves
+    let (a6, a8) = (s.res::<dam::dam::Dam>().cols[6].twigs, s.res::<dam::dam::Dam>().cols[8].mud);
     s.secs(4.0);
-    assert!(col(&mut s, 7).mud < 7.9, "mud with nothing holding it erodes: {:?}", col(&mut s, 7));
+    assert!(s.res::<dam::dam::Dam>().cols[6].twigs <= a6 + 1e-3 && s.res::<dam::dam::Dam>().cols[8].mud <= a8 + 1e-3, "the fallen pieces don't rejoin by themselves");
 }
 
 #[test]

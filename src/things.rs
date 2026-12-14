@@ -298,7 +298,9 @@ pub fn thing_update(
                 // twigs and mud go into the column they land on (past either end: the end column, against the bank)
                 Kind::Build => {
                     let river = t.last_holder.is_none();
-                    if river && dam.snag < 1.0 { /* the current holds it against the dam until there's room to snag */ }
+                    // the current holds river debris against the upstream face until there's room to snag it; behind the
+                    // dam (what fell off it) the current carries it away
+                    if river && (dam.snag < 1.0 || p.z > -0.15) {}
                     else {
                         let i = Dam::col_at(p.x);
                         let twig = t.key == "twigs";
