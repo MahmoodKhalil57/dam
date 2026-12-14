@@ -208,13 +208,13 @@ fn stats(hud: Res<Hud>, set: Res<Settings>, frames: Res<FrameStats>, mut memo: R
     let d = &h["dam"];
     for (s, mut r) in &mut slots {
         let txt = match s {
-            Slot::Loc => format!("{}/5 Â· {}", hud.f("loc") as i32 + 1, hud.s("locName").to_uppercase()),
+            Slot::Loc => format!("{}/5 · {}", hud.f("loc") as i32 + 1, hud.s("locName").to_uppercase()),
             Slot::Rating => fmt(hud.f("rating")),
             Slot::Total => format!("Best Dam total: <b>{}</b>", fmt(hud.f("total"))),
             Slot::Goal => goal_line(d, wave),
             Slot::Info => info_line(d, h),
             Slot::Rend if !set.show_fps => String::new(),
-            Slot::Rend => format!("{} Â· {:.0} fps", if bba_web::backend() == "webgpu" { "WebGPU" } else if bba_web::backend() == "webgl2" { "WebGL2" } else { "native" }, frames.fps),
+            Slot::Rend => format!("{} · {:.0} fps", if bba_web::backend() == "webgpu" { "WebGPU" } else if bba_web::backend() == "webgl2" { "WebGL2" } else { "native" }, frames.fps),
             Slot::Quest => hud.s("quest").into(),
             Slot::Held => hud.s("held").into(),
             Slot::Prompt => hud.s("prompt").into(),
@@ -234,7 +234,7 @@ fn room_text(mode: &Mode) -> String {
     let Some(r) = &mode.room else { return String::new(); };
     let code = format!("<span style=\"color:var(--gold)\"><b>{}</b></span>", r.code);
     if r.host {
-        let who = if r.peers.is_empty() { "<small>waiting for friends...</small>".to_string() } else { format!("<small>{}</small>", r.peers.join(" Â· ")) };
+        let who = if r.peers.is_empty() { "<small>waiting for friends...</small>".to_string() } else { format!("<small>{}</small>", r.peers.join(" · ")) };
         format!("room {code}{who}")
     } else { format!("in room {code}<small>{}</small>", if r.ok { "connected" } else { "connecting..." }) }
 }
@@ -244,8 +244,8 @@ fn goal_line(d: &Value, wave: &Value) -> String {
     if d.get("goal").is_none() { return String::new(); }
     let wt = if f(wave, "boss") >= 0.0 && wave.get("boss").is_some_and(|b| !b.is_null()) { "<b style=\"color:var(--bad)\">BOSS INCOMING</b>".to_string() }
         else if f(wave, "t") >= 0.0 { let t = f(wave, "t"); format!("next wave in {}:{:02}", (t / 60.0).floor(), (t % 60.0).floor()) } else { String::new() };
-    format!("goal <b>{:.1} m</b> Â· <b style=\"color:var(--gold)\">{}%</b>{}{}", f(d, "goal"), (f(d, "prog") * 100.0).floor(),
-        if d.get("done").and_then(|x| x.as_bool()).unwrap_or(false) { " Â· finished!" } else { "" }, if wt.is_empty() { String::new() } else { format!(" Â· {wt}") })
+    format!("goal <b>{:.1} m</b> · <b style=\"color:var(--gold)\">{}%</b>{}{}", f(d, "goal"), (f(d, "prog") * 100.0).floor(),
+        if d.get("done").and_then(|x| x.as_bool()).unwrap_or(false) { " · finished!" } else { "" }, if wt.is_empty() { String::new() } else { format!(" · {wt}") })
 }
 
 fn info_line(d: &Value, h: &Value) -> String {
@@ -255,10 +255,10 @@ fn info_line(d: &Value, h: &Value) -> String {
     let rise = ((f("pond") - f("base")) * f("goal")).max(0.0);
     let leakiest = cols.iter().map(|c| c.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32).sum::<f32>() / cols.len() as f32;
     let mut s = if rise < 0.05 { "<span style=\"color:var(--bad)\">the river runs straight over. build every column up</span>".to_string() }
-        else if f("pond") >= f("max") - 0.002 { format!("pond full Â· +{rise:.2} m") }
-        else { format!("pond +{rise:.2} m Â· <span style=\"color:#9ed4ff\">spilling at column {}</span>", f("low") as i32 + 1) };
-    if leakiest > 0.45 { s += " Â· <span style=\"color:#e8c890\">leaky: add mud</span>"; }
-    if h.get("catching").and_then(|x| x.as_bool()).unwrap_or(false) { s += &format!(" Â· {} pond fish", h.get("pond").and_then(|x| x.as_u64()).unwrap_or(0)); }
+        else if f("pond") >= f("max") - 0.002 { format!("pond full · +{rise:.2} m") }
+        else { format!("pond +{rise:.2} m · <span style=\"color:#9ed4ff\">spilling at column {}</span>", f("low") as i32 + 1) };
+    if leakiest > 0.45 { s += " · <span style=\"color:#e8c890\">leaky: add mud</span>"; }
+    if h.get("catching").and_then(|x| x.as_bool()).unwrap_or(false) { s += &format!(" · {} pond fish", h.get("pond").and_then(|x| x.as_u64()).unwrap_or(0)); }
     s
 }
 
@@ -378,7 +378,7 @@ fn events(mut ev: MessageReader<GameEvent>, mut memo: ResMut<HudMemo>, mut mont:
                 bba_web::capture(false);
                 let s = |k: &str| o.get(k).map(|v| v.as_str().map(String::from).unwrap_or_else(|| fmt(v.as_f64().unwrap_or(0.0) as f32))).unwrap_or_default();
                 if let Ok(mut r) = vt.single_mut() {
-                    r.0 = format!("the mothership is scrap. every wolf, bear, lion, army and alien now knows: nobody builds dams like you.<br><br><small>Best Dam total: <b>{}</b> Â· twig bundles placed: {} Â· things bonked: {} Â· sold: {} Â· bosses: {} Â· time: {}</small>",
+                    r.0 = format!("the mothership is scrap. every wolf, bear, lion, army and alien now knows: nobody builds dams like you.<br><br><small>Best Dam total: <b>{}</b> · twig bundles placed: {} · things bonked: {} · sold: {} · bosses: {} · time: {}</small>",
                         s("total"), s("logs"), s("kills"), s("sold"), s("bosses"), s("time"));
                 }
             }
@@ -428,12 +428,12 @@ fn montage(mut cmd: Commands, th: Res<Theme>, time: Res<Time>, mut m: ResMut<Mon
         if popped && !m.popped[i] { m.popped[i] = true; sfx_me("mpop", i as f32); }
         let txt: String = s.chars().take(typed).collect();
         let mult = format!("{}", (mult * 100.0).round() / 100.0);
-        let line = if popped { format!("{txt} <span style=\"color:var(--gold)\">Ã—{mult}</span>") } else { txt };
+        let line = if popped { format!("{txt} <span style=\"color:var(--gold)\">×{mult}</span>") } else { txt };
         if let Some(&e) = kids.get(i) && let Ok((mut r, _)) = texts.get_mut(e) { r.set_if_neq(Rich(line)); }
     }
     if t >= n as f32 * ROW + 0.12 && !m.total_shown {
         m.total_shown = true;
-        if let Some(&e) = kids.get(n) && let Ok((mut r, _)) = texts.get_mut(e) { r.0 = format!("Ã—{:.2} value", m.total); }
+        if let Some(&e) = kids.get(n) && let Ok((mut r, _)) = texts.get_mut(e) { r.0 = format!("×{:.2} value", m.total); }
         sfx_me("coin", 0.0);
     }
     if t > end {

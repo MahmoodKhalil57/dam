@@ -163,6 +163,31 @@ fn chewing_a_log_makes_twig_bundles() {
 }
 
 #[test]
+fn pushing_twigs_or_mud_against_the_dam_builds_it() {
+    let mut s = play();
+    let total = |s: &mut Sim| s.res::<dam::dam::Dam>().cols.iter().map(|c| c.twigs + c.mud).sum::<f32>();
+    // river debris: the dam snags a couple at once, then the rest wait for the current
+    for k in 0..4 { s.command("spawn", &format!("twigs {} 0.2 -0.9", -1.5 + k as f32)); }
+    s.secs(2.0);
+    let waiting = things(&mut s).into_iter().filter(|t| t.key == "twigs" && !t.held).count();
+    assert!(waiting >= 1, "some river twigs wait against the dam");
+    // walk up to one and shove it: it's yours now, and it joins
+    let e = nearest(&mut s, "twigs");
+    let at = pos(&mut s, e);
+    let before = total(&mut s);
+    s.command("tp", &format!("{} g {}", at.x, at.z - 0.9));
+    s.secs(1.0);
+    assert!(total(&mut s) > before + 0.5, "a pushed twig bundle joins the dam: {before} -> {}", total(&mut s));
+    // past the end of the dam, against the bank: it goes into the end column
+    let end = s.res::<dam::dam::Dam>().cols[dam::dam::NCOL - 1];
+    s.command("spawn", "clump 10.9 0.2 -0.9");
+    s.command("tp", "10.9 g -1.8");
+    s.secs(1.0);
+    let after = s.res::<dam::dam::Dam>().cols[dam::dam::NCOL - 1];
+    assert!(after.mud > end.mud + 0.5, "mud pushed in at the bank joins the end column: {end:?} -> {after:?}");
+}
+
+#[test]
 fn rocks_stack_and_throw_one_at_a_time() {
     let mut s = play();
     s.send(GameCmd::Tp { x: -22.0, y: None, z: 38.0 });

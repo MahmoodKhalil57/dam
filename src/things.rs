@@ -224,6 +224,7 @@ fn thing_forces(time: Res<Time>, geo: Res<Geo>, mut q: Query<(&mut Thing, &Trans
 pub fn thing_update(
     time: Res<Time>, geo: Res<Geo>, mut cmd: Commands, mut q: Query<(Entity, &mut Thing, &mut Transform, &mut Velocity, &mut Sleeping)>,
     mut sq: Query<&mut Squash>, mut dam: ResMut<Dam>, mut beavers: Query<&mut Beaver>, pond: Query<(), With<PondFish>>,
+    bodies: Query<(Entity, &Transform), (With<Beaver>, Without<Thing>)>,
 ) {
     let dt = time.delta_secs();
     if dt <= 0.0 { return; }
@@ -277,6 +278,12 @@ pub fn thing_update(
                 continue;
             }
         }
+        // pushing counts as placing: a beaver touching loose building material makes it theirs (not river debris
+        // waiting for the current to snag it), so shoving it against the dam builds just like dropping it there
+        if t.d.k == Kind::Build && !held && t.last_holder.is_none()
+            && let Some((be, _)) = bodies.iter().find(|(_, b)| (b.translation - p).xz().length() < t.r + 0.9 && (b.translation.y + 0.55 - p.y).abs() < 1.5) {
+            t.last_holder = Some(be);
+        }
         if !held && geo.in_dam_zone(p) {
             match t.d.k {
                 // trophies sit on top of the dam
@@ -288,8 +295,8 @@ pub fn thing_update(
                     remove_thing(&mut cmd, e, &t, &mut beavers);
                     continue;
                 }
-                // twigs and mud go into the column they land on
-                Kind::Build if p.x.abs() < DAM_HALF => {
+                // twigs and mud go into the column they land on (past either end: the end column, against the bank)
+                Kind::Build => {
                     let river = t.last_holder.is_none();
                     if river && dam.snag < 1.0 { /* the current holds it against the dam until there's room to snag */ }
                     else {
