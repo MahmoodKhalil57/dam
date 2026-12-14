@@ -9,7 +9,7 @@ use dam::cmd::GameCmd;
 use dam::combat::Enemy;
 use dam::player::{Beaver, keys};
 use dam::things::Thing;
-use dam::world::Geo;
+use dam::world::{Geo, SkyDome, WaterPlane};
 
 fn app() -> App {
     let mut app = dam::arcade().headless();
@@ -113,6 +113,26 @@ fn boots_into_play_and_walks() {
     s.release(keys::JUMP.keys[0]);
     let (y, g) = me(&mut s, |b| (b.pos.y, b.ground));
     assert!(!g && y > s.res::<Geo>().ground_at(p1.x, p1.z) + 0.2, "jumping");
+}
+
+#[test]
+fn a_new_river_keeps_its_sky_and_water() {
+    let mut s = play();
+    let count = |s: &mut Sim| {
+        let w = s.world();
+        (w.query_filtered::<(), With<SkyDome>>().iter(w).count(), w.query_filtered::<(), With<WaterPlane>>().iter(w).count())
+    };
+    assert_eq!(count(&mut s), (1, 2), "the first river has one sky and two water planes");
+    // both are handled late in the frame, after the level loader has run (as is beating a boss)
+    for i in [1, 2, 0] {
+        s.command("loc", &i.to_string());
+        s.secs(0.3);
+        assert_eq!(count(&mut s), (1, 2), "river {i} has one sky and two water planes");
+    }
+    let save = serde_json::to_string(&dam::save::SaveData { loc: 1, ..Default::default() }).unwrap_or_default();
+    s.send(GameCmd::Load(save));
+    s.secs(0.3);
+    assert_eq!(count(&mut s), (1, 2), "a continued game has one sky and two water planes");
 }
 
 #[test]

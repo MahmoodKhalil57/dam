@@ -379,7 +379,7 @@ fn name_tags(net: Res<Net>, q: Query<(&Beaver, &Transform)>, mut had: Local<bool
 }
 
 // ---------------------------------------------------------------- sending
-fn send_out(time: Res<Time>, mut net: ResMut<Net>, mut acts: MessageReader<Act>, mut loads: MessageReader<LoadLevel>, bq: Query<(Entity, &Beaver)>,
+fn send_out(time: Res<Time>, mut net: ResMut<Net>, mut acts: MessageReader<Act>, mut loads: MessageReader<LevelLoaded>, bq: Query<(Entity, &Beaver)>,
     things: Query<(Entity, &Thing, &Transform)>, enemies: Query<(Entity, &Enemy)>, trees: Query<&Tree>, (dam, prog): (Res<Dam>, Res<Prog>)) {
     let dt = time.delta_secs();
     match net.role {

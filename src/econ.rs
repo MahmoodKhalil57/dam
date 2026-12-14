@@ -280,7 +280,7 @@ fn gull_model() -> Model {
 }
 
 // ---------------------------------------------------------------- level build
-fn build_level(mut ev: MessageReader<LoadLevel>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>,
+fn build_level(mut ev: MessageReader<LevelLoaded>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>,
     mut wheel: ResMut<WheelSt>, prog: Res<Prog>, net: Res<crate::net::Net>) {
     if ev.read().count() == 0 { return; }
     let l = lv(); let li = loc_idx();
@@ -750,7 +750,7 @@ fn bushes(time: Res<Time>, mut q: Query<&mut Bush>, mut vis: Query<&mut Visibili
 // ---------------------------------------------------------------- gulls
 fn gulls(time: Res<Time>, geo: Res<Geo>, mut gt: ResMut<GullT>, mut prog: ResMut<Prog>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>,
     mut gq: Query<(Entity, &mut Gull, &mut Transform), Without<Thing>>, mut things: Query<(Entity, &Thing, &mut Transform, &mut Velocity), Without<Gull>>,
-    bq: Query<&Beaver>, mut wings: Query<&mut Transform, (Without<Gull>, Without<Thing>)>, mut load: MessageReader<LoadLevel>) {
+    bq: Query<&Beaver>, mut wings: Query<&mut Transform, (Without<Gull>, Without<Thing>)>, mut load: MessageReader<LevelLoaded>) {
     if load.read().count() > 0 { gt.0 = rand(35.0, 55.0); }
     let dt = time.delta_secs(); let now = geo.time;
     gt.0 -= dt;

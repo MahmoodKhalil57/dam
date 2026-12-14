@@ -120,7 +120,7 @@ fn vis_fx(time: Res<Time>, geo: Res<Geo>, mut spn: Spawner, mut q: Query<(Entity
 fn at(spot: Vec3) -> Vec3 { Vec3::new(spot.x, terrain_h(spot.x, spot.z), spot.z) }
 fn dam_point(p: Vec3, dam: &Dam) -> Vec3 { Vec3::new(clamp(p.x, -8.0, 8.0), 0.0, if p.z >= -0.2 { 1.8 } else { dam.back_z() - 1.6 }) }
 
-fn on_load(mut ev: MessageReader<LoadLevel>, mut raid: ResMut<RaidSt>, mut ws: ResMut<WaveSt>) {
+fn on_load(mut ev: MessageReader<LevelLoaded>, mut raid: ResMut<RaidSt>, mut ws: ResMut<WaveSt>) {
     if ev.read().count() == 0 { return; }
     raid.run = None; raid.cleared_t = 0.0; *ws = WaveSt::default();
     RAID_REQ.with(|q| q.borrow_mut().clear()); RAID_BUSY.with(|b| b.set(false));
@@ -796,7 +796,7 @@ fn ritual_check(geo: Res<Geo>, mut raid: ResMut<RaidSt>, mut spn: Spawner, mut t
 }
 
 // ---------------------------------------------------------------- the raft downriver
-fn raft(prog: Res<Prog>, geo: Res<Geo>, mut spn: Spawner, mut q: Query<&mut Transform, With<RaftC>>, mut load: MessageReader<LoadLevel>, mut wait: Local<u8>) {
+fn raft(prog: Res<Prog>, geo: Res<Geo>, mut spn: Spawner, mut q: Query<&mut Transform, With<RaftC>>, mut load: MessageReader<LevelLoaded>, mut wait: Local<u8>) {
     if load.read().count() > 0 { *wait = 2; return; }
     if *wait > 0 { *wait -= 1; return; }
     for mut tf in &mut q { tf.translation.y = geo.water_up - 0.05 + geo.wave(tf.translation.x, tf.translation.z) * 2.0; tf.rotation = Quat::from_rotation_z((geo.time * 1.3).sin() * 0.03); }

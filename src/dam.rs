@@ -236,7 +236,7 @@ impl Plugin for DamPlugin {
     }
 }
 
-fn reset_on_load(mut ev: MessageReader<LoadLevel>, mut dam: ResMut<Dam>) {
+fn reset_on_load(mut ev: MessageReader<LevelLoaded>, mut dam: ResMut<Dam>) {
     if ev.read().count() == 0 { return; }
     // level entities (including the dam's) are despawned by the loader
     dam.decor.clear(); dam.ents = [None; NCOL]; dam.keys = [(-1, -1); NCOL]; dam.snag = 2.0;

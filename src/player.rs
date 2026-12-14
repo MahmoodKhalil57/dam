@@ -128,7 +128,7 @@ fn spawn_local(mut cmd: Commands, set: Res<Settings>, mut kit: ResMut<Kit>, mut 
     ));
 }
 
-fn place_on_load(mut ev: MessageReader<LoadLevel>, mut q: Query<&mut Beaver>) {
+fn place_on_load(mut ev: MessageReader<LevelLoaded>, mut q: Query<&mut Beaver>) {
     if ev.read().count() == 0 { return; }
     for mut b in q.iter_mut() {
         // each player id gets its own spot, so co-op beavers don't spawn inside each other

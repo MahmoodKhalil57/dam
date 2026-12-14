@@ -78,8 +78,13 @@ pub struct Obstacle { pub r: f32 }
 #[derive(Resource, Default)]
 pub struct Trees { pub seq: u32, pub regrow: Vec<f32> }
 
+/// ask for the current level to be (re)built; only `load_level` reads this
 #[derive(Message)]
 pub struct LoadLevel;
+/// the level was just rebuilt (sent by `load_level`, in `LevelSet`): everything that builds or resets per level reads this,
+/// so it sees the load on the same frame no matter when in the frame `LoadLevel` was asked for
+#[derive(Message)]
+pub struct LevelLoaded;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LevelSet;
 
@@ -89,8 +94,8 @@ impl Plugin for WorldPlugin {
         app.init_resource::<Geo>().init_resource::<Trees>().init_resource::<Kit>()
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .insert_resource(GlobalAmbientLight { color: Color::WHITE, brightness: 300.0, ..default() })
-            .add_message::<LoadLevel>()
-            .add_systems(Startup, (setup_lights, |mut w: MessageWriter<LoadLevel>| { w.write(LoadLevel); }))
+            .add_message::<LoadLevel>().add_message::<LevelLoaded>()
+            .add_systems(Startup, (setup_lights, |mut w: MessageWriter<LoadLevel>| { set_loc(0); w.write(LoadLevel); }))
             .add_systems(Update, (load_level.in_set(LevelSet), water_update, tree_update).chain())
             .add_message::<TreeFell>();
     }
@@ -157,9 +162,10 @@ pub fn spawn_tree(cmd: &mut Commands, kit: &mut Kit, meshes: &mut Assets<Mesh>, 
 fn load_level(
     mut ev: MessageReader<LoadLevel>, mut cmd: Commands, old: Query<Entity, With<LevelEnt>>, mut kit: ResMut<Kit>, mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>, mut trees: ResMut<Trees>, mut clear: ResMut<ClearColor>, mut amb: ResMut<GlobalAmbientLight>,
-    mut sun: Query<&mut DirectionalLight, With<Sun>>, mut fog: Query<&mut DistanceFog>, mut geo: ResMut<Geo>, net: Res<crate::net::Net>,
+    mut sun: Query<&mut DirectionalLight, With<Sun>>, mut fog: Query<&mut DistanceFog>, mut geo: ResMut<Geo>, net: Res<crate::net::Net>, mut loaded: MessageWriter<LevelLoaded>,
 ) {
     if ev.read().count() == 0 { return; }
+    loaded.write(LevelLoaded);
     for e in &old { cmd.entity(e).despawn(); }
     let l = lv();
     trees.regrow.clear();

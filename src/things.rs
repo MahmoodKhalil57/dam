@@ -374,7 +374,7 @@ impl Default for RiverT { fn default() -> Self { RiverT { pond: 2.0, drift: 3.0,
 
 /// the river carries things down to your dam; once the dam reaches the surface, fish move into your pond
 fn river_spawns(time: Res<Time>, geo: Res<Geo>, dam: Res<Dam>, prog: Res<crate::econ::Prog>, mut rt: ResMut<RiverT>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>, mut seq: ResMut<ThingSeq>, things: Query<&Thing>, mut load: MessageReader<LoadLevel>) {
+    mut mats: ResMut<Assets<StandardMaterial>>, mut seq: ResMut<ThingSeq>, things: Query<&Thing>, mut load: MessageReader<LevelLoaded>) {
     if load.read().count() > 0 { *rt = RiverT::default(); }
     let dt = time.delta_secs();
     rt.pond -= dt; rt.drift -= dt; rt.twig -= dt;
