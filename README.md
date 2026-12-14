@@ -2,9 +2,14 @@
 
 You are a beaver. Your dam is your fishing rod: the bigger it gets, the bigger the things the river carries into it, and the bigger the bosses it attracts. Design notes are in `BLUEPRINT.md` and `FEEL_BLUEPRINT.md`.
 
-Part of [BBA Arcade](../../README.md). Paths below are relative to the repo root. Served at `/games/dam/`.
+A [BBA Arcade](https://github.com/MahmoodKhalil57/bba-arcade) game. Play it at https://mahmoodkhalil57.github.io/dam/ or in the arcade at https://mahmoodkhalil57.github.io/bba-arcade/games/dam/.
 
-The whole game, including its title screen, co-op menu, HUD and sounds, is written in Rust (Bevy + Rapier) and compiled to WebAssembly: WebGPU where the browser has it, WebGL2 otherwise. The engine-level parts are the arcade packages (`packages/`, see its README). This crate is only DAM:
+This repository works on its own and as the arcade's `games/dam` submodule:
+
+- **On its own**, the arcade packages come from the arcade's repository through git (`Cargo.toml`), and `node build.mjs` / `node publish.mjs` build and publish this game's own site (`dist/` is this repo's `main` branch, served by GitHub Pages). Needs Rust with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` and Node.
+- **In the arcade** (`git clone --recurse-submodules https://github.com/MahmoodKhalil57/bba-arcade`), the arcade builds it with everything else and its local packages replace the git ones. Commit and push here first, then the arcade records the new commit.
+
+The whole game, including its title screen, co-op menu, HUD and sounds, is written in Rust (Bevy + Rapier) and compiled to WebAssembly: WebGPU where the browser has it, WebGL2 otherwise. The engine-level parts are the arcade packages (the arcade's `packages/`, see its README). This crate is only DAM (`src/`):
 
 | File | What |
 | --- | --- |
@@ -22,19 +27,21 @@ The whole game, including its title screen, co-op menu, HUD and sounds, is writt
 - **Quest and weapons.** Finishing the quest-giver's request brings a mid-tier boss (trophy + meat). Then the quest-giver hands over a special weapon. The otter sells weapons from Rocks (stackable, thrown one at a time) up to the Plasma Laser (60,000 coins). Earn coins by farming the lure mini-boss, or by selling the fish a tall, sealed dam fills the pond with.
 - **Tail slam.** Left click with empty paws slams the tail into a strip directly behind the beaver.
 - **Saving.** Autosaves every 10 s to the browser (localStorage); the title screen offers **Continue**.
-- **Co-op.** On the title screen, **Host co-op** opens a room and shows a code; friends type it and press **Join** (or open the game with `?room=CODE`). The handshake goes over the public relay by default, or the arcade's signal worker when one is configured (see the root README). The host runs the world; guests move locally and send their actions.
-- **Graphics.** Water, sky and grass come from `bba-nature` (WESL shaders in `packages/nature/src/shaders/`). URL switches: `?gl=1` / `?gpu=1` force a renderer.
+- **Co-op.** On the title screen, **Host co-op** opens a room and shows a code; friends type it and press **Join** (or open the game with `?room=CODE`). The handshake goes over the public relay by default, or the arcade's signal worker when one is configured (see the arcade's README). The host runs the world; guests move locally and send their actions.
+- **Graphics.** Water, sky and grass come from `bba-nature` (WESL shaders in the arcade's `packages/nature/src/shaders/`). URL switches: `?gl=1` / `?gpu=1` force a renderer.
 - **Pause and settings.** **Esc** pauses (a solo world stops; a co-op world keeps going) and offers Resume, Settings and Save & quit to title. Settings (also on the title screen): fullscreen, field of view, shadows and bloom (turn them off on weak machines), the FPS readout, camera bob and shake, volume, mouse sensitivity, invert Y, and every key. Prompts show the keys you bound.
 - **First visit on WebGL2** freezes for 20 to 30 s while the browser compiles every shader (the page says so). Chrome caches them, so later visits start in about 5 s. WebGPU compiles in the background and doesn't freeze.
 
-| Loop | Command (from the repo root) | Edit to playing |
+| Loop | Command | Edit to playing |
 | --- | --- | --- |
-| Desktop window (fastest) | `bash games/dam/play.sh` (`--play` skips the title) | a few seconds |
-| Browser, auto rebuild + reload | `node dev.mjs dam` then open `http://localhost:8080/games/dam/?gpu=1` | ~20 s |
-| Build into `dist/` | `node build.mjs dam` (`--only webgpu` for one renderer) | ~20–30 s |
-| Release build | `node build.mjs dam --release` | several minutes |
+| Desktop window (fastest) | `bash play.sh` (`--play` skips the title) | a few seconds |
+| Headless gameplay tests | `cargo test --features dyn --profile fast --test sim` | ~10 s |
+| This game's own site | `node build.mjs` (`--only webgpu`), `node publish.mjs --push` | ~30 s (first build: minutes) |
+| In the arcade: browser, auto rebuild + reload | `node dev.mjs dam` at the arcade root, then `http://localhost:8080/games/dam/?gpu=1` | ~20 s |
+| In the arcade: build into its `dist/` | `node build.mjs dam` at the arcade root | ~20–30 s |
+| Release build | `--release` on either build | several minutes |
 
 The first build of each renderer compiles Bevy once (about 5 minutes); after that only the changed crates rebuild. URL switches: `?play=1` skips the title screen (continuing a save if there is one), `?room=CODE` fills in the join code.
 
-**Tests.** The page exposes `BBATEST`: `cmd(name, arg)` runs a debug command (`state`, `tp`, `aim`, `spawn`, `press <button>`, `slide <slider> <value>`, `type <field> <text>`, `pause 1|0`, `setting <name> <value>`, `lock 1|0`, `ui`...); `EV` holds the last payload of every event, `H` the HUD state, `CAMV` the camera, `mode` title or play. The browser tests in `/tests` use these, and the headless tests and `tools/brp.mjs` send the same commands (see the root README).
+**Tests.** The page exposes `BBATEST`: `cmd(name, arg)` runs a debug command (`state`, `tp`, `aim`, `spawn`, `press <button>`, `slide <slider> <value>`, `type <field> <text>`, `pause 1|0`, `setting <name> <value>`, `lock 1|0`, `ui`...); `EV` holds the last payload of every event, `H` the HUD state, `CAMV` the camera, `mode` title or play. The arcade's browser tests (`tests/` there) use these, and the headless tests here and the arcade's `tools/brp.mjs` send the same commands.
 

@@ -1,7 +1,11 @@
 {
+  "slug": "dam",
   "title": "DAM",
   "crate": "dam",
-  "renderers": ["webgpu", "webgl2"],
+  "renderers": [
+    "webgpu",
+    "webgl2"
+  ],
   "bg": "#0d0a07",
   "accent": "#ffd25a",
   "blurb": "Build the dam absurdly high. Hold it against everything it attracts. Co-op in the browser."
