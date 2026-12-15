@@ -211,12 +211,17 @@ fn poll(mut net: ResMut<Net>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshe
             }
         }
     }
+    let mut deferred = Vec::new();
     let mut it = msgs.into_iter();
     while let Some((from, data)) = it.next() {
         net.recv += data.len() as u64;
         let Some(m) = bba_net::decode::<Msg>(&data) else { continue; };
         if host {
-            let Some(pi) = net.peers.iter().position(|p| p.key == from) else { continue; };
+            let Some(pi) = net.peers.iter().position(|p| p.key == from) else {
+                // On WebRTC, Hello can arrive on channel 0 a frame before channel 1 finishes opening (Ev::Joined)
+                if matches!(m, Msg::Hello(_)) { deferred.push((from, data)); }
+                continue;
+            };
             let ent = net.peers[pi].ent;
             match m {
                 Msg::Hello(name) => {
@@ -280,6 +285,7 @@ fn poll(mut net: ResMut<Net>, mut cmd: Commands, mut kit: ResMut<Kit>, mut meshe
             _ => {}
         }
     }
+    if !deferred.is_empty() { net.backlog.extend(deferred); }
 }
 
 // ---------------------------------------------------------------- guest: draw what the host sent

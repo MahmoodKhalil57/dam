@@ -193,9 +193,9 @@ fn pending(mut mode: ResMut<Mode>, mut next: ResMut<NextState<Screen>>, mut st: 
                 let cont = st.saved.is_some();
                 start(&mut next, &st, cont, &mut out);
                 toast_me(&format!("hosting room <b>{}</b>. friends join with that code.", room.code), true, 6000);
-                match &room.relay {
-                    Some(Ok(())) => toast_me("relay on: friends can join from any network.", false, 5000),
-                    Some(Err(e)) => { warn!("relay: {e}"); toast_me("relay unavailable right now: only friends on your network can join.", true, 7000) },
+                match &room.helper {
+                    Some(Ok(())) => toast_me("Host Helper on: friends can join from any network.", false, 5000),
+                    Some(Err(e)) => { warn!("host helper: {e}"); toast_me("Host Helper isn't running: hosting browser-to-browser.", true, 6000) },
                     None => {}
                 }
             } else {
@@ -211,7 +211,7 @@ fn connect_watch(time: Res<Time>, mut mode: ResMut<Mode>) {
     let Some(r) = mode.room.as_mut() else { return; };
     if let Some(t) = r.connect_t && time.elapsed_secs() > t {
         r.connect_t = None;
-        toast_me("still connecting... if it fails, the host needs a relay: Settings, Online.", true, 8000);
+        toast_me("still connecting... if it fails, the host can run the Host Helper: Settings, Online.", true, 8000);
     }
 }
 
