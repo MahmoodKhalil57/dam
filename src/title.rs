@@ -90,7 +90,7 @@ fn setup(mut cmd: Commands, th: Res<Theme>, mut st: ResMut<TitleSt>) {
                         });
                         p.spawn((th.rich("Play together: one beaver hosts, friends join with the room code. Browser to browser, no install.", Face::Body, 13.0, c.sub), TextLayout::default().with_justify(Justify::Center), CoopMsg));
                         // bba-ui's settings open on their Online tab (the host's own relay) for this id
-                        p.spawn(th.button(bba_ui::menu::OPEN_ONLINE, "Friends can't join? Set up a free relay", BtnLook::Link));
+                        p.spawn(th.button(bba_ui::menu::OPEN_ONLINE, "Friends can't join?", BtnLook::Link));
                     });
                     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), margin: UiRect::top(Val::Px(12.0)), max_width: Val::Px(470.0), ..default() }).with_children(|p| {
                         for l in controls { p.spawn(th.rich(l, Face::Body, 14.0, c.text)); }
@@ -194,8 +194,8 @@ fn pending(mut mode: ResMut<Mode>, mut next: ResMut<NextState<Screen>>, mut st: 
                 start(&mut next, &st, cont, &mut out);
                 toast_me(&format!("hosting room <b>{}</b>. friends join with that code.", room.code), true, 6000);
                 match &room.relay {
-                    Some(Ok(())) => toast_me("your relay is on: friends can join from any network.", false, 6000),
-                    Some(Err(e)) => toast_me(&format!("your relay didn't start ({e}) friends on other networks may not get in."), true, 9000),
+                    Some(Ok(())) => toast_me("relay on: friends can join from any network.", false, 5000),
+                    Some(Err(e)) => { warn!("relay: {e}"); toast_me("relay unavailable right now: only friends on your network can join.", true, 7000) },
                     None => {}
                 }
             } else {
@@ -211,7 +211,7 @@ fn connect_watch(time: Res<Time>, mut mode: ResMut<Mode>) {
     let Some(r) = mode.room.as_mut() else { return; };
     if let Some(t) = r.connect_t && time.elapsed_secs() > t {
         r.connect_t = None;
-        toast_me("still connecting... if this doesn't work, your networks block direct connections: the host can set up a free relay (Settings, Online).", true, 9000);
+        toast_me("still connecting... if it fails, the host needs a relay: Settings, Online.", true, 8000);
     }
 }
 
