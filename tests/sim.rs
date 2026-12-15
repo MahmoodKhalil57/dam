@@ -262,10 +262,12 @@ fn every_weapon_hits() {
     s.secs(0.6);
     assert!((hp_of_enemies(&mut s) - h0).abs() < 1.0, "the tail slam misses what's in front");
     let mut misses = vec![];
-    for (key, dx, dz, hold) in [("stick", -1.8, 0.5, 0.08), ("flail", 0.0, -3.2, 0.08), ("spear", 0.0, 2.8, 0.08), ("sling", 0.0, 9.0, 0.08),
-        ("gun", 0.0, 9.0, 0.08), ("ak", 0.0, 9.0, 0.7), ("bazooka", 0.0, 10.0, 0.08), ("laser", 0.0, 12.0, 0.7)] {
-        // the last target is dead before the next weapon is picked up
+    for (i, (key, dx, dz, hold)) in [("stick", -1.8, 0.5, 0.08), ("flail", 0.0, -3.2, 0.08), ("spear", 0.0, 2.8, 0.08), ("sling", 0.0, 9.0, 0.08),
+        ("gun", 0.0, 9.0, 0.08), ("ak", 0.0, 9.0, 0.7), ("bazooka", 0.0, 10.0, 0.08), ("laser", 0.0, 12.0, 0.7)].into_iter().enumerate() {
+        // the last target is dead before the next weapon is picked up; each weapon gets fresh ground, so what the
+        // earlier targets dropped isn't lying in the line of fire (a rocket goes off on the first thing it touches)
         s.command("hurtall", "99999");
+        s.send(GameCmd::Tp { x: -30.0 - 4.0 * i as f32, y: None, z: 30.0 });
         s.secs(0.8);
         hold_new(&mut s, key);
         foe_at(&mut s, dx, dz, "coyote");
